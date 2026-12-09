@@ -1,0 +1,91 @@
+// Health Vault — Binary WebSocket Wire Contract (FlatBuffers)
+// Invariant: Zero JSON over WebSockets; all sensitive payloads are XChaCha20-Poly1305
+// ciphertext with Ed25519 signatures and AAD bound to vault_id|sender_id|item_id|seq_num.
+
+namespace wire;
+
+enum Opcode : ubyte {
+  PING = 0,
+  PONG = 1,
+  SYNC_REQ = 10,
+  SYNC_BATCH = 11,
+  RECORD_UPSERT = 20,
+  RECORD_DELETE = 21,
+  CHAT_SEND = 30,
+  CHAT_DELIVERED = 31,
+  DOC_SYNC_UPDATE = 40,
+  ACK = 50,
+  ERROR = 255
+}
+
+enum BlobKind : ubyte {
+  RECORD = 0,
+  CHAT = 1,
+  TOMBSTONE = 2
+}
+
+table EncryptedBlob {
+  kind: BlobKind = RECORD;
+  item_id: string;
+  vault_id: string;
+  sender_id: string;
+  record_type: string;
+  seq_num: uint64;
+  sync_seq: uint64;
+  key_epoch: uint32 = 1;
+  nonce: [ubyte];
+  ciphertext: [ubyte];
+  signature: [ubyte];
+  timestamp_ms: int64;
+  deleted: bool = false;
+}
+
+table SyncReq {
+  vault_id: string;
+  since_sync_seq: uint64;
+  limit: uint32 = 100;
+}
+
+table SyncBatch {
+  vault_id: string;
+  blobs: [EncryptedBlob];
+  latest_sync_seq: uint64;
+  has_more: bool = false;
+}
+
+table DocSyncUpdate {
+  vault_id: string;
+  document_id: string;
+  sync_status: string;
+  synced_at_ms: int64;
+}
+
+table AckPayload {
+  item_id: string;
+  sync_seq: uint64;
+}
+
+table ErrorPayload {
+  code: uint16;
+  message: string;
+}
+
+union WsPayload {
+  SyncReq,
+  SyncBatch,
+  EncryptedBlob,
+  DocSyncUpdate,
+  AckPayload,
+  ErrorPayload
+}
+
+table WsEnvelope {
+  version: uint16 = 1;
+  opcode: Opcode = PING;
+  request_id: string;
+  vault_id: string;
+  payload: WsPayload;
+}
+
+root_type WsEnvelope;
+file_identifier "HVW1";
